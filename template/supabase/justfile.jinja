@@ -1,0 +1,63 @@
+# {{ project_name }} - Supabase local development commands
+
+# List available commands
+default:
+    @just --list
+
+# Start all services in detached mode
+up:
+    docker compose up -d
+
+# Stop all services
+down:
+    docker compose down
+
+# Restart all services
+restart:
+    docker compose down && docker compose up -d
+
+# Open Supabase Studio in browser
+studio:
+    open {{ api_external_url }}
+
+# Connect to Postgres via psql inside the db container
+psql:
+    docker compose exec db psql -U postgres -d postgres
+
+# View logs for all services
+logs:
+    docker compose logs -f
+
+# View logs for a specific service (e.g., just logs-service db)
+logs-service service:
+    docker compose logs -f {{ '{{service}}' }}
+
+# Check status of all services
+status:
+    docker compose ps
+
+# Stop and remove all containers, networks, and volumes (DESTRUCTIVE!)
+destroy:
+    docker compose down -v
+    rm -rf volumes/db/data/
+
+# Pull latest images
+pull:
+    docker compose pull
+
+# Show connection info
+info:
+    @echo "Supabase Studio: {{ api_external_url }}"
+    @echo "Username: {{ dashboard_username }}"
+    @echo "Password: {{ dashboard_password }}"
+    @echo ""
+    @echo "API Gateway: {{ api_external_url }}"
+    @echo "REST API: {{ api_external_url }}/rest/v1/"
+    @echo "Auth API: {{ api_external_url }}/auth/v1/"
+    @echo "Storage API: {{ api_external_url }}/storage/v1/"
+    @echo ""
+    @echo "Postgres (session): localhost:{{ postgres_port }}"
+    @echo "Postgres (pooled): localhost:{{ pooler_port }}"
+    @echo ""
+    @echo "Connection string:"
+    @echo "postgres://postgres:{{ postgres_password }}@localhost:{{ postgres_port }}/postgres"

@@ -1,0 +1,19 @@
+# Temporary files
+tmp/
+
+# Local environment and secrets (never commit)
+.env.local
+*.env.local
+settings.local.json
+*.local.json
+
+# Certificates and keys
+*.pem
+*.key
+*.p12
+*.pfx
+
+# IDE and OS files
+.DS_Store
+.vscode/settings.json
+.idea/

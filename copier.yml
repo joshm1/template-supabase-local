@@ -1,0 +1,265 @@
+# Supabase Local Development Template
+# https://copier.readthedocs.io/
+
+_templates_suffix: .jinja
+_subdirectory: template
+_skip_if_exists:
+  - supabase/volumes/db/data/*
+  - supabase/.env
+
+# Target subdirectory configuration
+supabase_dir:
+  type: str
+  help: Subdirectory name for Supabase setup
+  default: supabase
+
+project_name:
+  type: str
+  help: What is your project name?
+  default: my-supabase-project
+
+project_slug:
+  type: str
+  help: Project slug (used for Docker container names)
+  default: "{{ project_name|lower|replace(' ', '-')|replace('_', '-') }}"
+
+# Security Configuration
+postgres_password:
+  type: str
+  help: PostgreSQL password (min 32 characters recommended)
+  default: "{{ 999999999999999999999999999999999999|ans_random|hash('sha256') }}"
+  secret: true
+
+jwt_secret:
+  type: str
+  help: JWT secret (min 32 characters)
+  default: "{{ 999999999999999999999999999999999999|ans_random|hash('sha256') }}"
+  secret: true
+
+dashboard_username:
+  type: str
+  help: Supabase Studio username
+  default: admin
+
+dashboard_password:
+  type: str
+  help: Supabase Studio password
+  default: "{{ 999999999999999999999999999999999999|ans_random|hash('sha256') }}"
+  secret: true
+
+vault_enc_key:
+  type: str
+  help: Vault encryption key (min 32 characters)
+  default: "{{ 999999999999999999999999999999999999|ans_random|hash('sha256') }}"
+  secret: true
+
+pg_meta_crypto_key:
+  type: str
+  help: PostgreSQL meta crypto key (min 32 characters)
+  default: "{{ 999999999999999999999999999999999999|ans_random|hash('sha256') }}"
+  secret: true
+
+secret_key_base:
+  type: str
+  help: Secret key base (min 32 characters)
+  default: "{{ 999999999999999999999999999999999999|ans_random|hash('sha256') }}"
+  secret: true
+
+# Network Configuration
+base_port:
+  type: int
+  help: Base port for all services (all ports will be base_port + offset)
+  default: "{{ range(55000, 59900) | random }}"
+
+kong_http_port:
+  type: int
+  default: "{{ base_port + 0 }}"
+
+kong_https_port:
+  type: int
+  default: "{{ base_port + 1 }}"
+
+inbucket_smtp_port:
+  type: int
+  default: "{{ base_port + 2 }}"
+
+inbucket_web_port:
+  type: int
+  default: "{{ base_port + 3 }}"
+
+inbucket_pop3_port:
+  type: int
+  default: "{{ base_port + 4 }}"
+
+studio_port:
+  type: int
+  default: "{{ base_port + 5 }}"
+
+postgres_port:
+  type: int
+  default: "{{ base_port + 6 }}"
+
+pooler_port:
+  type: int
+  default: "{{ base_port + 7 }}"
+
+# Application Configuration
+site_url:
+  type: str
+  help: Site URL (where your frontend is hosted)
+  default: http://localhost:3000
+
+api_external_url:
+  type: str
+  help: API external URL
+  default: "http://localhost:{{ kong_http_port }}"
+
+# Email Configuration
+enable_email_signup:
+  type: bool
+  help: Enable email signup?
+  default: true
+
+enable_email_autoconfirm:
+  type: bool
+  help: Auto-confirm email signups?
+  default: false
+
+smtp_admin_email:
+  type: str
+  help: SMTP admin email
+  default: admin@example.com
+
+# Phone Configuration
+enable_phone_signup:
+  type: bool
+  help: Enable phone signup?
+  default: false
+
+enable_phone_autoconfirm:
+  type: bool
+  help: Auto-confirm phone signups?
+  default: false
+
+# Features
+disable_signup:
+  type: bool
+  help: Disable new user signups?
+  default: false
+
+enable_anonymous_users:
+  type: bool
+  help: Enable anonymous users?
+  default: false
+
+imgproxy_enable_webp:
+  type: bool
+  help: Enable WebP image support?
+  default: true
+
+# Studio Configuration
+studio_organization:
+  type: str
+  help: Default Studio organization name
+  default: Default Organization
+
+studio_project:
+  type: str
+  help: Default Studio project name
+  default: "{{ project_name }}"
+
+# Optional Integrations
+openai_api_key:
+  type: str
+  help: OpenAI API key (for SQL Editor Assistant, leave empty to skip)
+  default: ""
+  secret: true
+  when: false
+
+# Pooler Configuration
+pooler_tenant_id:
+  type: str
+  help: Supavisor tenant ID
+  default: "{{ project_slug }}"
+
+pooler_default_pool_size:
+  type: int
+  help: Default connection pool size
+  default: 20
+
+pooler_max_client_conn:
+  type: int
+  help: Maximum client connections per pool
+  default: 100
+
+_message_before_copy: |
+  ===============================================
+  Supabase Local Development Template
+  ===============================================
+
+  This will set up a self-hosted Supabase instance
+  with Docker Compose.
+
+  You'll be asked to configure:
+  - Project details
+  - Security credentials
+  - Network ports
+  - Email/phone authentication
+  - Optional features
+
+_message_after_copy: |
+  ===============================================
+  Setup Complete! 🎉
+  ===============================================
+
+  Next steps:
+
+  1. Review and update supabase/.env if needed
+
+  2. Generate JWT keys (anon and service_role):
+     https://supabase.com/docs/guides/self-hosting/docker#api-keys
+
+  3. Start services:
+     cd supabase && docker compose up -d
+
+     Or from project root:
+     docker compose -f supabase/docker-compose.yml up -d
+
+  4. Access Supabase Studio:
+     http://localhost:{{ kong_http_port }}
+     Username: {{ dashboard_username }}
+     Password: {{ dashboard_password }}
+
+  5. PostgreSQL connection:
+     Session:  localhost:{{ postgres_port }}
+     Pooled:   localhost:{{ pooler_port }}
+     Password: {{ postgres_password }}
+
+  ===============================================
+  Docker Compose Commands
+  ===============================================
+
+  From project root, use:
+    docker compose -f supabase/docker-compose.yml [command]
+
+  Or cd into supabase/ first:
+    cd supabase && docker compose [command]
+
+  Common commands:
+    up -d          # Start services
+    down           # Stop services
+    ps             # Check status
+    logs -f        # View logs
+
+  ===============================================
+
+  Important: The JWT keys (ANON_KEY and SERVICE_ROLE_KEY)
+  need to be generated separately using your JWT_SECRET.
+
+  Documentation: https://supabase.com/docs/guides/self-hosting/docker
+
+  Happy building! 🚀
+
+_tasks:
+  - command: python3 supabase/scripts/generate-jwt-keys.py
+    when: "{{ _stage == 'after' }}"
