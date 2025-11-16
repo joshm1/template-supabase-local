@@ -1,61 +1,112 @@
 # Supabase Local Development Template
 
-A [Copier](https://copier.readthedocs.io/) template for adding a self-hosted Supabase instance to your project.
+A [Copier](https://copier.readthedocs.io/) template for quickly adding a **local, self-hosted Supabase instance** to any project. This template generates a complete Docker Compose setup with all Supabase services running on your machine.
+
+**What is this?** This is a project template for running Supabase **locally on your development machine**. Instead of using Supabase's cloud service or manually configuring Docker Compose files, this template does it all for you with smart defaults and automatic secret generation.
+
+**⚠️ Important:** This template is designed for **local development only**. No effort has been made to support migration to Supabase's cloud service or production deployment on remote servers. For production use, consider using [Supabase Cloud](https://supabase.com) or follow the [official self-hosting guide](https://supabase.com/docs/guides/self-hosting/docker).
+
+## Why Use This Template?
+
+Setting up a local Supabase instance manually requires:
+- Writing complex Docker Compose files
+- Configuring 8+ services with proper networking
+- Generating secure secrets and JWT tokens
+- Managing port assignments to avoid conflicts
+- Setting up database initialization scripts
+
+**This template does all of that in under 2 minutes.** Just run one command, answer a few questions (or accept defaults), and you'll have a complete, locally-running Supabase instance for development.
 
 ## Features
 
-- 🐳 Complete Docker Compose setup for Supabase
-- 🔐 Secure secret generation
-- ⚙️ Customizable ports and configuration
-- 📧 Built-in email testing with Inbucket
-- 🛠️ Optional justfile for common commands
-- 📦 All Supabase services included:
-  - Studio (Dashboard)
-  - PostgreSQL Database
-  - Auth (GoTrue)
-  - Storage
-  - Realtime
-  - Edge Functions
-  - Analytics
-  - Connection Pooler (Supavisor)
+- 🐳 **Complete Docker Compose setup** - All Supabase services pre-configured
+- 🔐 **Automatic secret generation** - Secure 64-character SHA256 hashes for all credentials
+- 🔑 **JWT token generation** - ANON_KEY and SERVICE_ROLE_KEY created automatically
+- ⚙️ **Smart port management** - Random base port (55000-59999) + offset system prevents conflicts
+- 📧 **Email testing built-in** - Inbucket captures all emails (no real emails sent)
+- 🛠️ **Optional justfile** - Convenient commands (just up, just logs, etc.)
+- 🧪 **Comprehensive test suite** - Validates everything works before you start coding
 
-## Prerequisites
+**Included Supabase services:**
+- Studio (Dashboard UI)
+- PostgreSQL Database (with extensions)
+- Auth (GoTrue) - User authentication
+- Storage - File uploads and management
+- Realtime - WebSocket connections
+- Edge Functions - Serverless functions
+- Analytics - Usage tracking
+- Connection Pooler (Supavisor) - Database connection pooling
 
-- [Copier](https://copier.readthedocs.io/) installed (`pip install copier` or `pipx install copier`)
+## 5-Minute Setup
+
+```bash
+# 1. Install uv (if you don't have it)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# 2. Generate Supabase setup in your project
+cd your-project
+uv tool run copier copy gh:joshm1/template-supabase-local .
+
+# 3. Start Supabase
+cd supabase
+docker compose up -d
+
+# 4. Open Supabase Studio
+# Check your .env file for KONG_HTTP_PORT and login credentials
+open http://localhost:YOUR_PORT
+```
+
+That's it! You now have a fully functional Supabase instance running locally.
+
+## Quick Start
+
+### Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) - Fast Python package installer (recommended) or [Copier](https://copier.readthedocs.io/)
 - [Docker](https://www.docker.com/) and Docker Compose
 - [Git](https://git-scm.com/)
 
-## Usage
-
-To add Supabase to your existing project:
+### Install uv (recommended)
 
 ```bash
-cd your-project
-copier copy gh:joshm1/template-supabase-local .
+# macOS/Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Windows
+powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-Or use the local path:
+### Generate Supabase Setup
+
+Navigate to your project directory and run:
 
 ```bash
+# Using uv (recommended - no installation needed)
 cd your-project
+uv tool run copier copy gh:joshm1/template-supabase-local .
+
+# Or using copier directly
+copier copy gh:joshm1/template-supabase-local .
+
+# Or from a local clone
 copier copy /path/to/template-supabase-local .
 ```
 
-The template will ask you to configure:
+The template will interactively prompt you to configure your Supabase instance. Most settings have smart defaults - just press Enter to accept them.
 
-- **Project name and slug** - Used for Docker naming
-- **Security credentials** - Auto-generated secure passwords and secrets
-- **Network ports** - Single base port (default: 59000), all other ports auto-assigned as base_port + offset:
-  - Kong HTTP: base_port + 0 (59000)
-  - Kong HTTPS: base_port + 1 (59001)
-  - Inbucket SMTP: base_port + 2 (59002)
-  - Inbucket Web: base_port + 3 (59003)
-  - Inbucket POP3: base_port + 4 (59004)
-  - Studio/Analytics: base_port + 5 (59005)
-  - PostgreSQL (session): base_port + 6 (59006)
-  - PostgreSQL (pooler): base_port + 7 (59007)
-- **Email/Phone authentication** - Enable/disable signup methods
-- **Optional features** - WebP support, anonymous users, etc.
+**Key configuration options:**
+- **Project name** - Used for Docker container naming
+- **Base port** (default: random 55000-59999) - All services use offsets from this port
+- **Security credentials** - Auto-generated 64-character SHA256 hashes
+- **Authentication options** - Email/phone signup, auto-confirm settings
+- **Feature flags** - Anonymous users, WebP support, etc.
+
+**Automatic setup includes:**
+- ✅ Secure password and JWT secret generation
+- ✅ JWT token generation (ANON_KEY and SERVICE_ROLE_KEY)
+- ✅ Port conflict prevention (random base port in safe range)
+- ✅ Database initialization scripts
+- ✅ Docker volume configuration
 
 ## What Gets Created
 
@@ -81,9 +132,11 @@ your-project/
 │       └── storage/            # File storage (created on first run)
 ```
 
-## Testing the Template
+## For Template Developers
 
-For template developers, a comprehensive test script is available at the repository root:
+### Testing the Template
+
+If you're developing or modifying this template, a comprehensive test script is available:
 
 ```bash
 # Run the full test suite
@@ -111,17 +164,32 @@ The test script:
 
 **Note:** The test script uses PEP 723 inline dependencies (click, rich) and automatically handles cleanup via `uv run`.
 
+### Template Structure
+
+- **`copier.yml`** - Template configuration with all user-configurable variables
+- **`template/`** - Source files for generation (uses Jinja2 templating)
+  - Files ending in `.jinja` are processed as templates
+  - Other files are copied as-is
+- **`test_template.py`** - Comprehensive test suite with health checks
+- **`CLAUDE.md`** - Developer guidance for Claude Code
+
+### How It Works
+
+1. **Template Generation**: Copier processes `copier.yml` and prompts for configuration
+2. **File Processing**: Jinja2 templates in `template/` are rendered with user values
+3. **Secret Generation**: SHA256 hashes auto-generated for all security credentials
+4. **JWT Token Generation**: Post-generation task creates ANON_KEY and SERVICE_ROLE_KEY
+5. **Port Assignment**: Single base_port + offset system prevents conflicts
+
 ## Getting Started
 
-2. **Generate JWT Keys**
+1. **Verify JWT Keys**
 
-   Before starting, you need to generate `ANON_KEY` and `SERVICE_ROLE_KEY` using your `JWT_SECRET`:
+   The template automatically generates `ANON_KEY` and `SERVICE_ROLE_KEY` during setup using your `JWT_SECRET`. These keys are valid for 2 years from generation time.
 
-   Visit: https://supabase.com/docs/guides/self-hosting/docker#api-keys
+   You can verify they were generated in `supabase/.env` - they should be long JWT tokens, not placeholders.
 
-   Update these values in `supabase/.env`
-
-3. **Start Supabase**
+2. **Start Supabase**
 
    ```bash
    cd supabase
@@ -135,19 +203,22 @@ The test script:
 
 3. **Access Supabase Studio**
 
-   Open http://localhost:50888 (or your configured port)
+   Open http://localhost:{base_port} (check your `.env` for `KONG_HTTP_PORT`)
 
-   Login with the username and password you set during template generation
+   Login with the credentials from template generation (default: admin / auto-generated password)
 
 4. **Connect to PostgreSQL**
 
-   - **Session mode**: `postgresql://postgres:your-password@localhost:51734/postgres`
-   - **Pooled mode**: `postgresql://postgres:your-password@localhost:51735/postgres`
+   Connection details are in `supabase/.env`:
+   - **Session mode**: Port `POSTGRES_PORT` (typically base_port + 6)
+   - **Pooled mode**: Port `POOLER_PROXY_PORT_TRANSACTION` (typically base_port + 7)
+   - **Password**: `POSTGRES_PASSWORD` from `.env`
 
-5. **View Outgoing Emails**
+5. **View Development Emails**
 
-   Development emails are captured by Inbucket:
-   http://localhost:50886 (or `kong_http_port - 2`)
+   All emails are captured by Inbucket (no real emails sent):
+   - Web UI: http://localhost:{base_port + 3}
+   - Check `INBUCKET_WEB_PORT` in `.env`
 
 ## Common Commands
 
@@ -205,19 +276,29 @@ All configuration is in `supabase/.env`. Key settings:
 - **Security**: `POSTGRES_PASSWORD`, `JWT_SECRET`, `DASHBOARD_PASSWORD`
 - **Frontend**: `SITE_URL`, `API_EXTERNAL_URL`
 
-## Production Deployment
+## Moving Beyond Local Development
 
-⚠️ **The default configuration is for development only!**
+⚠️ **This template is optimized for local development only!**
 
-Before deploying to production:
+When you're ready to deploy to production, you have two main options:
 
-1. Update all passwords and secrets in `.env`
-2. Generate new JWT keys
-3. Configure proper SMTP for email
-4. Review CORS settings
-5. Set up SSL/TLS termination
-6. Configure backups
-7. Review security documentation: https://supabase.com/docs/guides/self-hosting/docker#securing-your-services
+### Option 1: Supabase Cloud (Recommended)
+- Migrate to [Supabase Cloud](https://supabase.com) for managed hosting
+- Export your database schema and data
+- Update your application's Supabase URL and keys
+- No infrastructure management needed
+
+### Option 2: Self-Host in Production
+Follow the [official Supabase self-hosting guide](https://supabase.com/docs/guides/self-hosting/docker) and ensure:
+1. ✅ Update all passwords and secrets
+2. ✅ Configure proper SMTP (not Inbucket)
+3. ✅ Set up SSL/TLS termination
+4. ✅ Configure automated PostgreSQL backups
+5. ✅ Review security and CORS settings
+6. ✅ Set up monitoring and log aggregation
+7. ✅ Use environment-specific secrets (never commit production `.env`)
+
+**Note:** This template does not provide tooling or guidance for migration between local and cloud/production environments.
 
 ## Support
 
