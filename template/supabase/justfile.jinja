@@ -22,7 +22,25 @@ studio:
 
 # Connect to Postgres via psql inside the db container
 psql:
-    docker compose exec db psql -U postgres -d postgres
+    docker compose exec db sh -c 'PGPASSWORD=$$POSTGRES_PASSWORD psql -U supabase_admin -d postgres'
+
+# Apply all migrations from volumes/db/migrations/ directory
+migrate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "Applying migrations from volumes/db/migrations/..."
+    for file in volumes/db/migrations/*.sql; do
+        if [ -f "$file" ]; then
+            echo "Applying: $(basename $file)"
+            docker compose exec -T db sh -c "PGPASSWORD=\$POSTGRES_PASSWORD psql -U supabase_admin -d postgres" < "$file"
+        fi
+    done
+    echo "All migrations applied!"
+
+# Apply a specific migration file
+migrate-file file:
+    @echo "Applying migration: {{ '{{file}}' }}"
+    docker compose exec -T db sh -c 'PGPASSWORD=$$POSTGRES_PASSWORD psql -U supabase_admin -d postgres' < {{ '{{file}}' }}
 
 # View logs for all services
 logs:
@@ -60,4 +78,4 @@ info:
     @echo "Postgres (pooled): localhost:{{ pooler_port }}"
     @echo ""
     @echo "Connection string:"
-    @echo "postgres://postgres:{{ postgres_password }}@localhost:{{ postgres_port }}/postgres"
+    @echo "postgres://supabase_admin:{{ postgres_password }}@localhost:{{ postgres_port }}/postgres"

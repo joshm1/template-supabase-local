@@ -207,7 +207,35 @@ The test script:
 
    Login with the credentials from template generation (default: admin / auto-generated password)
 
-4. **Connect to PostgreSQL**
+4. **Apply Database Migrations** (if you have any)
+
+   Unlike the Supabase CLI, this self-hosted setup does not automatically apply migrations. You have three options:
+
+   **Option 1: Using Supabase Studio SQL Editor**
+   - Open Studio (http://localhost:{base_port})
+   - Go to SQL Editor
+   - Paste and run your migration SQL files
+
+   **Option 2: Using psql directly**
+   ```bash
+   # Place your migrations in supabase/volumes/db/migrations/
+   # Then run each migration file:
+   cd supabase
+   docker compose exec db sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U supabase_admin -d postgres -f /docker-entrypoint-initdb.d/migrations/YOUR_MIGRATION.sql'
+   ```
+
+   **Option 3: Using justfile helper** (if included)
+   ```bash
+   # Apply all migrations in volumes/db/migrations/ directory
+   just migrate
+
+   # Or apply a specific migration file
+   just migrate-file volumes/db/migrations/20240101_my_migration.sql
+   ```
+
+   **Note:** The database superuser is `supabase_admin`, not `postgres`. Use this when connecting or running commands.
+
+5. **Connect to PostgreSQL**
 
    Connection details are in `supabase/.env`:
    - **Session mode**: Port `POSTGRES_PORT` (typically base_port + 6)
@@ -225,15 +253,17 @@ The test script:
 If you included the justfile:
 
 ```bash
-just up        # Start all services
-just down      # Stop all services
-just restart   # Restart all services
-just logs      # View logs
-just status    # Check service status
-just psql      # Connect to PostgreSQL
-just studio    # Open Studio in browser
-just info      # Show connection information
-just destroy   # Remove everything (CAUTION!)
+just up              # Start all services
+just down            # Stop all services
+just restart         # Restart all services
+just logs            # View logs
+just status          # Check service status
+just psql            # Connect to PostgreSQL (as supabase_admin)
+just migrate         # Apply all migrations from volumes/db/migrations/
+just migrate-file F  # Apply a specific migration file
+just studio          # Open Studio in browser
+just info            # Show connection information
+just destroy         # Remove everything (CAUTION!)
 ```
 
 Without justfile:
@@ -282,13 +312,29 @@ Common issues:
 - **Permission errors**: Try `sudo chown -R $USER:$USER volumes/`
 - **Disk space**: Check with `df -h`
 
+### "role postgres does not exist" Error
+
+If you see errors about the `postgres` role not existing, this is expected. The Supabase postgres image uses `supabase_admin` as the superuser, not `postgres`.
+
+**Solution:** Use `supabase_admin` instead:
+```bash
+# Wrong
+psql -U postgres
+
+# Correct
+docker compose exec db sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U supabase_admin -d postgres'
+
+# Or use the justfile
+just psql
+```
+
 ## Updating
 
 To update your Supabase instance:
 
 1. **Backup your database first!**
    ```bash
-   docker compose exec db pg_dump -U postgres postgres > backup.sql
+   docker compose exec db sh -c 'PGPASSWORD=$POSTGRES_PASSWORD pg_dump -U supabase_admin postgres' > backup.sql
    ```
 
 2. Check `CHANGELOG.md` for breaking changes
