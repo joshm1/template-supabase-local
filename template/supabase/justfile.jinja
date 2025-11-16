@@ -20,9 +20,9 @@ restart:
 studio:
     open {{ api_external_url }}
 
-# Connect to Postgres via psql inside the db container (pass args like: just psql -c "\l")
-psql *args:
-    docker compose exec db sh -c 'PGPASSWORD=$$POSTGRES_PASSWORD psql -U supabase_admin -d postgres {{ '{{args}}' }}'
+# Connect to Postgres via psql inside the db container (use single quotes for backslash commands: just psql -c '"\l"')
+psql *args='':
+    docker compose exec db sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -U supabase_admin -d postgres {{ '{{args}}' }}'
 
 # Apply all migrations from volumes/db/migrations/ directory
 migrate:
