@@ -246,16 +246,57 @@ docker compose logs -f    # Logs
 docker compose ps         # Status
 ```
 
+## Troubleshooting
+
+### Database Permission Error (pgsodium_root.key)
+
+If you see this error when starting the database:
+```
+cat: /etc/postgresql-custom/pgsodium_root.key: Permission denied
+FATAL: invalid secret key
+```
+
+**Solution:** Remove the corrupted `db-config` volume and restart:
+
+```bash
+cd supabase
+docker compose down
+docker volume rm {project-name}_db-config
+docker compose up -d
+```
+
+The volume will be recreated with correct permissions on next startup.
+
+**Note:** This issue can occur after Supabase version updates or Docker restarts. The pgsodium encryption key will be regenerated (safe for local development).
+
+### Container Won't Start
+
+Check the logs:
+```bash
+docker compose logs db
+docker compose logs kong
+```
+
+Common issues:
+- **Port already in use**: Another service is using one of your configured ports
+- **Permission errors**: Try `sudo chown -R $USER:$USER volumes/`
+- **Disk space**: Check with `df -h`
+
 ## Updating
 
 To update your Supabase instance:
 
-1. Check `CHANGELOG.md` for breaking changes
-2. Review `versions.md` for new image versions
-3. Pull latest images: `docker compose pull`
-4. Restart services: `docker compose down && docker compose up -d`
+1. **Backup your database first!**
+   ```bash
+   docker compose exec db pg_dump -U postgres postgres > backup.sql
+   ```
 
-**Always backup your database before updating!**
+2. Check `CHANGELOG.md` for breaking changes
+3. Review `versions.md` for new image versions
+4. Pull latest images: `docker compose pull`
+5. Restart services: `docker compose down && docker compose up -d`
+
+**Important:** Always backup your database before updating!
 
 ## Template Updates
 
