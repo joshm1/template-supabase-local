@@ -261,5 +261,4 @@ _message_after_copy: |
   Happy building! 🚀
 
 _tasks:
-  - command: python3 supabase/scripts/generate-jwt-keys.py
-    when: "{{ _stage == 'after' }}"
+  - command: uv run supabase/scripts/generate-jwt-keys.py

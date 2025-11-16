@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.8"
+# dependencies = [
+#     "pyjwt>=2.0.0",
+# ]
+# ///
 """
 Generate Supabase JWT keys (ANON_KEY and SERVICE_ROLE_KEY) from JWT_SECRET.
 
@@ -9,6 +15,7 @@ It then updates the .env file with the generated keys.
 import sys
 import os
 import re
+import time
 from pathlib import Path
 
 try:
@@ -38,11 +45,16 @@ def read_jwt_secret(env_file: Path) -> str:
 
 def generate_jwt_token(role: str, jwt_secret: str) -> str:
     """Generate a JWT token for the given role."""
+    # Use current time for iat and 2 years from now for exp
+    # JWT timestamps are in seconds (not milliseconds)
+    iat = int(time.time())
+    exp = iat + (2 * 365 * 24 * 60 * 60)  # 2 years in seconds
+
     payload = {
         "role": role,
         "iss": "supabase",
-        "iat": 1641769200,  # Jan 10, 2022
-        "exp": 1921035600   # Dec 31, 2030
+        "iat": iat,
+        "exp": exp
     }
 
     return jwt.encode(payload, jwt_secret, algorithm="HS256")

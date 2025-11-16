@@ -160,4 +160,4 @@ When making changes:
 3. Manually inspect generated files in `tmp/test-supabase-project-*`
 4. Test Docker Compose startup: `cd tmp/test-supabase-project-*/supabase && docker compose up -d`
 5. Verify services are healthy: `docker compose ps`
-6. Clean up: `docker compose down -v`
+6. Clean up: Use `uv run test_template.py teardown <path>` to properly clean up Docker resources and remove test directories
