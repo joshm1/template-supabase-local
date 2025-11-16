@@ -32,6 +32,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
+from rich.live import Live
 
 console = Console()
 
@@ -201,11 +202,14 @@ def check_env_file(test_dir: Path) -> bool:
     for warning in warnings:
         console.print(f"[yellow]⚠[/yellow] {warning}")
 
-    # Check that all host ports are in the recommended range (55000-59999)
-    console.print("\n[blue]ℹ[/blue] Checking port configuration...")
+    # Check that all external/host ports are in the recommended range (55000-59999)
+    console.print("\n[blue]ℹ[/blue] Checking external port configuration...")
 
-    port_vars = ["KONG_HTTP_PORT", "KONG_HTTPS_PORT", "POSTGRES_PORT",
-                 "POOLER_PROXY_PORT_TRANSACTION", "STUDIO_PORT",
+    # Only check external ports that are exposed to the host
+    # NOTE: POSTGRES_PORT is internal (always 5432) and not checked
+    port_vars = ["KONG_HTTP_PORT", "KONG_HTTPS_PORT",
+                 "POOLER_SESSION_PORT", "POOLER_TRANSACTION_PORT",
+                 "STUDIO_PORT",
                  "INBUCKET_SMTP_PORT", "INBUCKET_WEB_PORT", "INBUCKET_POP3_PORT"]
 
     for port_var in port_vars:
@@ -388,6 +392,326 @@ def test_database_extensions(test_dir: Path) -> bool:
         return False
 
 
+def test_database_queries(test_dir: Path) -> bool:
+    """Test database queries through direct connection."""
+    console.print("[blue]ℹ[/blue] Testing database queries (direct connection)...")
+
+    try:
+        container_id = subprocess.run(
+            ["docker", "compose", "ps", "-q", "db"],
+            cwd=test_dir / "supabase",
+            capture_output=True,
+            text=True,
+            timeout=5
+        ).stdout.strip()
+
+        if not container_id:
+            console.print("[red]✗[/red] Could not find database container")
+            return False
+
+        # Test 1: Create a test table
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", container_id,
+                "psql", "-U", "postgres", "-t", "-c",
+                "CREATE TABLE IF NOT EXISTS test_table (id serial PRIMARY KEY, name text);"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode != 0:
+            console.print("[red]✗[/red] Failed to create test table")
+            return False
+
+        console.print("[green]✓[/green] Created test table")
+
+        # Test 2: Insert data
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", container_id,
+                "psql", "-U", "postgres", "-t", "-c",
+                "INSERT INTO test_table (name) VALUES ('test_row_1'), ('test_row_2') RETURNING id;"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode != 0:
+            console.print("[red]✗[/red] Failed to insert test data")
+            return False
+
+        console.print("[green]✓[/green] Inserted test data")
+
+        # Test 3: Query data
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", container_id,
+                "psql", "-U", "postgres", "-t", "-c",
+                "SELECT COUNT(*) FROM test_table;"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode == 0 and result.stdout.strip():
+            count = result.stdout.strip()
+            console.print(f"[green]✓[/green] Query returned {count} rows")
+        else:
+            console.print("[red]✗[/red] Failed to query test data")
+            return False
+
+        # Test 4: Clean up
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", container_id,
+                "psql", "-U", "postgres", "-t", "-c",
+                "DROP TABLE test_table;"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode == 0:
+            console.print("[green]✓[/green] Cleaned up test table")
+        else:
+            console.print("[yellow]⚠[/yellow] Failed to drop test table (not critical)")
+
+        return True
+
+    except Exception as e:
+        console.print(f"[red]✗[/red] Error testing database queries: {e}")
+        return False
+
+
+def test_pooler_connection(test_dir: Path) -> bool:
+    """Test database connection through Supavisor pooler."""
+    console.print("[blue]ℹ[/blue] Testing database queries through Supavisor pooler...")
+
+    try:
+        # Read project name from directory
+        project_name = test_dir.name.split('-')[0:4]  # Get test-supabase-project-XXXXX
+        project_name = '-'.join(project_name) if len(project_name) == 4 else test_dir.name
+
+        # Read the .env file to get credentials
+        env_file = test_dir / "supabase" / ".env"
+        if not env_file.exists():
+            console.print("[red]✗[/red] .env file not found")
+            return False
+
+        env_content = env_file.read_text()
+        postgres_password = None
+
+        for line in env_content.split('\n'):
+            if line.startswith('POSTGRES_PASSWORD='):
+                postgres_password = line.split('=')[1].strip()
+                break
+
+        if not postgres_password:
+            console.print("[red]✗[/red] Could not find POSTGRES_PASSWORD in .env")
+            return False
+
+        # Get the supavisor container to run psql from
+        pooler_container_id = subprocess.run(
+            ["docker", "compose", "ps", "-q", "supavisor"],
+            cwd=test_dir / "supabase",
+            capture_output=True,
+            text=True,
+            timeout=5
+        ).stdout.strip()
+
+        if not pooler_container_id:
+            console.print("[red]✗[/red] Could not find supavisor container")
+            return False
+
+        # Test 1: Simple query through pooler (connecting from pooler container to itself on localhost:5432)
+        console.print("[blue]ℹ[/blue] Running SELECT query through pooler...")
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", pooler_container_id,
+                "psql",
+                f"postgresql://postgres.{project_name}:{postgres_password}@localhost:5432/postgres",
+                "-t", "-c",
+                "SELECT 'Pooler connection works!' as test, version();"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode == 0 and "Pooler connection works!" in result.stdout:
+            console.print("[green]✓[/green] Pooler SELECT query successful")
+        else:
+            console.print("[red]✗[/red] Pooler connection test FAILED")
+            if result.stderr:
+                console.print(f"[red]✗[/red] Error: {result.stderr[:300]}")
+            if result.stdout:
+                console.print(f"[blue]ℹ[/blue] Output: {result.stdout[:300]}")
+            return False  # This is critical - pooler must work
+
+        # Test 2: Create table through pooler
+        console.print("[blue]ℹ[/blue] Creating test table through pooler...")
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", pooler_container_id,
+                "psql",
+                f"postgresql://postgres.{project_name}:{postgres_password}@localhost:5432/postgres",
+                "-t", "-c",
+                "CREATE TABLE IF NOT EXISTS pooler_test (id serial PRIMARY KEY, data text);"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode == 0:
+            console.print("[green]✓[/green] Created table through pooler")
+        else:
+            console.print("[red]✗[/red] Failed to create table through pooler")
+            console.print(f"[red]✗[/red] Error: {result.stderr[:300]}")
+            return False
+
+        # Test 3: Insert data through pooler
+        console.print("[blue]ℹ[/blue] Inserting data through pooler...")
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", pooler_container_id,
+                "psql",
+                f"postgresql://postgres.{project_name}:{postgres_password}@localhost:5432/postgres",
+                "-t", "-c",
+                "INSERT INTO pooler_test (data) VALUES ('test_data_1'), ('test_data_2') RETURNING id;"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode == 0:
+            console.print("[green]✓[/green] Inserted data through pooler")
+        else:
+            console.print("[red]✗[/red] Failed to insert through pooler")
+            console.print(f"[red]✗[/red] Error: {result.stderr[:300]}")
+            return False
+
+        # Test 4: Query data through pooler
+        console.print("[blue]ℹ[/blue] Querying data through pooler...")
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", pooler_container_id,
+                "psql",
+                f"postgresql://postgres.{project_name}:{postgres_password}@localhost:5432/postgres",
+                "-t", "-c",
+                "SELECT COUNT(*) FROM pooler_test;"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode == 0 and result.stdout.strip():
+            count = result.stdout.strip()
+            console.print(f"[green]✓[/green] Query through pooler returned {count} rows")
+        else:
+            console.print("[red]✗[/red] Failed to query through pooler")
+            console.print(f"[red]✗[/red] Error: {result.stderr[:300]}")
+            return False
+
+        # Test 5: Clean up
+        result = subprocess.run(
+            [
+                "docker", "exec", "-i", pooler_container_id,
+                "psql",
+                f"postgresql://postgres.{project_name}:{postgres_password}@localhost:5432/postgres",
+                "-t", "-c",
+                "DROP TABLE pooler_test;"
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode == 0:
+            console.print("[green]✓[/green] Cleaned up test table through pooler")
+        else:
+            console.print("[yellow]⚠[/yellow] Failed to drop table (not critical)")
+
+        console.print("[green]✓[/green] All pooler tests passed!\n")
+        return True
+
+    except Exception as e:
+        console.print(f"[red]✗[/red] Error testing pooler connection: {e}")
+        import traceback
+        console.print(f"[red]✗[/red] Traceback: {traceback.format_exc()}")
+        return False  # Pooler is critical
+
+
+def check_all_containers_healthy(test_dir: Path) -> bool:
+    """Check that all containers are healthy."""
+    console.print("[blue]ℹ[/blue] Checking health of all containers...\n")
+
+    try:
+        result = subprocess.run(
+            ["docker", "compose", "ps", "--format", "json"],
+            cwd=test_dir / "supabase",
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode != 0:
+            console.print("[red]✗[/red] Failed to get container status")
+            return False
+
+        import json
+        all_healthy = True
+        containers_status = []
+
+        for line in result.stdout.strip().split('\n'):
+            if not line:
+                continue
+            try:
+                container = json.loads(line)
+                name = container.get("Service", "unknown")
+                state = container.get("State", "unknown")
+                health = container.get("Health", "")
+
+                # Determine status
+                if health == "healthy":
+                    status = "[green]healthy[/green]"
+                    icon = "[green]✓[/green]"
+                elif health == "":
+                    # No health check defined
+                    if state == "running":
+                        status = "[blue]running (no healthcheck)[/blue]"
+                        icon = "[blue]ℹ[/blue]"
+                    else:
+                        status = f"[red]{state}[/red]"
+                        icon = "[red]✗[/red]"
+                        all_healthy = False
+                else:
+                    status = f"[yellow]{health}[/yellow]"
+                    icon = "[yellow]⚠[/yellow]"
+                    if health != "starting":
+                        all_healthy = False
+
+                containers_status.append((name, icon, status))
+                console.print(f"{icon} {name}: {status}")
+
+            except json.JSONDecodeError:
+                continue
+
+        console.print()
+        return all_healthy
+
+    except Exception as e:
+        console.print(f"[red]✗[/red] Error checking container health: {e}")
+        return False
+
+
 def test_services_start(test_dir: Path) -> bool:
     """Test that services can start and are functioning."""
     console.print(Panel.fit("Testing Service Startup and Health", style="bold magenta"))
@@ -396,57 +720,170 @@ def test_services_start(test_dir: Path) -> bool:
         console.print("[yellow]⚠[/yellow] Docker is not running, skipping service startup test\n")
         return True
 
-    console.print("[blue]ℹ[/blue] Starting Docker Compose services...")
-    console.print("[blue]ℹ[/blue] This may take a few minutes on first run (pulling images)...\n")
+    console.print("[blue]ℹ[/blue] Pulling latest Docker images...")
+    console.print("[blue]ℹ[/blue] This may take a few minutes on first run...\n")
 
     try:
-        # Start services
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            console=console
-        ) as progress:
-            task = progress.add_task("Starting services...", total=None)
+        # Pull images first
+        console.print("[blue]ℹ[/blue] Pulling Docker images...\n")
 
-            result = subprocess.run(
-                ["docker", "compose", "up", "-d"],
-                cwd=test_dir / "supabase",
-                capture_output=True,
-                text=True,
-                timeout=300
-            )
+        pull_process = subprocess.Popen(
+            ["docker", "compose", "pull"],
+            cwd=test_dir / "supabase",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True
+        )
 
-            progress.update(task, completed=True)
+        # Track image pull status
+        image_status = {}
 
-        if result.returncode != 0:
-            console.print("[red]✗[/red] Failed to start services")
-            console.print(result.stderr)
+        with Live(console=console, refresh_per_second=4) as live:
+            for line in iter(pull_process.stdout.readline, ''):
+                if line and "Pulled" in line:
+                    # Extract service name from "service Pulled"
+                    parts = line.strip().split()
+                    if len(parts) >= 2:
+                        service = parts[0]
+                        image_status[service] = "Pulled"
+
+                        # Update table
+                        table = Table(title="Pulling Images", show_header=True, title_style="bold blue")
+                        table.add_column("Service", style="cyan", no_wrap=True)
+                        table.add_column("Status")
+
+                        for svc in sorted(image_status.keys()):
+                            table.add_row(svc, "[green]Pulled[/green]")
+
+                        live.update(table)
+
+            pull_process.wait(timeout=180)
+
+        if pull_process.returncode != 0:
+            console.print("[yellow]⚠[/yellow] Image pull had issues, continuing anyway...\n")
+        else:
+            console.print("[green]✓[/green] All images pulled successfully\n")
+
+        # Start services and capture output
+        console.print("[blue]ℹ[/blue] Starting services...\n")
+
+        process = subprocess.Popen(
+            ["docker", "compose", "up", "-d"],
+            cwd=test_dir / "supabase",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True
+        )
+
+        # Track container status
+        container_status = {}
+
+        with Live(console=console, refresh_per_second=4) as live:
+            for line in iter(process.stdout.readline, ''):
+                if line and "Container" in line:
+                    parts = line.strip().split()
+                    if len(parts) >= 3:
+                        # Parse "Container name Status"
+                        container_name = parts[1]
+                        status = parts[2] if len(parts) > 2 else "Unknown"
+
+                        # Extract service name from container name
+                        service = container_name.split('-')[-2] if '-' in container_name else container_name
+
+                        # Color code the status
+                        if status in ["Started", "Healthy"]:
+                            colored_status = f"[green]{status}[/green]"
+                        elif status in ["Starting", "Creating", "Waiting"]:
+                            colored_status = f"[yellow]{status}[/yellow]"
+                        elif status in ["Created"]:
+                            colored_status = f"[blue]{status}[/blue]"
+                        else:
+                            colored_status = f"[red]{status}[/red]"
+
+                        container_status[service] = colored_status
+
+                        # Update table
+                        table = Table(title="Starting Services", show_header=True, title_style="bold blue")
+                        table.add_column("Service", style="cyan", no_wrap=True)
+                        table.add_column("Status")
+
+                        for svc in sorted(container_status.keys()):
+                            table.add_row(svc, container_status[svc])
+
+                        live.update(table)
+
+            process.wait(timeout=30)
+
+        if process.returncode != 0:
+            console.print("\n[red]✗[/red] Failed to start services")
             return False
 
-        console.print("[green]✓[/green] Docker Compose services started\n")
+        console.print("\n[green]✓[/green] Docker Compose services started\n")
 
         # Wait for critical services
         console.print("[blue]ℹ[/blue] Waiting for services to initialize...\n")
 
         services_healthy = True
 
-        # Wait for database first
-        if not wait_for_service_healthy(test_dir, "db", max_wait=120):
-            services_healthy = False
-        else:
-            if not test_database_connection(test_dir):
+        # Wait for all critical services in order
+        critical_services = [
+            ("vector", 15, "Log aggregation"),
+            ("db", 30, "PostgreSQL database"),
+            ("supavisor", 30, "Connection pooler (Supavisor)"),
+            ("kong", 15, "API gateway"),
+            ("auth", 15, "Authentication service"),
+            ("rest", 15, "REST API"),
+            ("storage", 15, "Storage service"),
+        ]
+
+        console.print("[blue]ℹ[/blue] Waiting for critical services to be healthy...\n")
+
+        for service, max_wait, description in critical_services:
+            if not wait_for_service_healthy(test_dir, service, max_wait=max_wait):
+                console.print(f"[red]✗[/red] {description} ({service}) not healthy - CRITICAL FAILURE")
+
+                # Show logs for unhealthy service
+                console.print(f"[blue]ℹ[/blue] Last 20 log lines from {service}:")
+                try:
+                    logs = subprocess.run(
+                        ["docker", "compose", "logs", "--tail=20", service],
+                        cwd=test_dir / "supabase",
+                        capture_output=True,
+                        text=True,
+                        timeout=10
+                    )
+                    if logs.stdout:
+                        for line in logs.stdout.split('\n'):
+                            console.print(f"  [dim]{line}[/dim]")
+                    console.print()
+                except Exception as e:
+                    console.print(f"[yellow]⚠[/yellow] Could not fetch logs: {e}\n")
+
                 services_healthy = False
 
-            if not test_database_extensions(test_dir):
-                console.print("[yellow]⚠[/yellow] Some database extensions are missing (this might be OK)")
+        console.print()
 
-            # Wait for other critical services
-            for service in ["kong", "auth", "rest", "storage"]:
-                if not wait_for_service_healthy(test_dir, service, max_wait=90):
-                    services_healthy = False
+        # Check all containers health status
+        if not check_all_containers_healthy(test_dir):
+            console.print("[yellow]⚠[/yellow] Some containers are not fully healthy")
+            services_healthy = False
+
+        # Test database through direct connection
+        console.print(Panel.fit("Testing Database (Direct Connection)", style="bold magenta"))
+        if not test_database_connection(test_dir):
+            services_healthy = False
+
+        if not test_database_extensions(test_dir):
+            console.print("[yellow]⚠[/yellow] Some database extensions are missing (this might be OK)\n")
+
+        # Test database through Supavisor pooler (CRITICAL - this is the only way to access the database)
+        console.print(Panel.fit("Testing Database (Supavisor Pooler) - CRITICAL", style="bold magenta"))
+        if not test_pooler_connection(test_dir):
+            console.print("[red]✗[/red] CRITICAL: Pooler tests FAILED - database is not accessible!\n")
+            services_healthy = False
 
         # Show final status
-        console.print("\n[blue]ℹ[/blue] Final service status:\n")
+        console.print(Panel.fit("Final Service Status", style="bold magenta"))
         result = subprocess.run(
             ["docker", "compose", "ps"],
             cwd=test_dir / "supabase",
@@ -534,6 +971,11 @@ def test(keep: bool, keep_on_failure: bool):
         test_dir = Path(tempfile.mkdtemp(prefix=f"{project_name}-"))
         console.print(f"[blue]ℹ[/blue] Created temporary directory: {test_dir}\n")
 
+        # Save test directory path for later teardown
+        last_test_file = template_dir / "tmp" / "last_test_dir.txt"
+        last_test_file.parent.mkdir(exist_ok=True)
+        last_test_file.write_text(str(test_dir))
+
         tests_passed = []
 
         # Generate test project (base_port will be randomly generated by Copier)
@@ -619,13 +1061,31 @@ def test(keep: bool, keep_on_failure: bool):
 
 
 @cli.command()
-@click.argument('directory', type=click.Path(exists=True, file_okay=False, dir_okay=True, path_type=Path))
+@click.argument('directory', type=click.Path(exists=True, file_okay=False, dir_okay=True, path_type=Path), required=False)
 @click.option('-y', '--yes', is_flag=True, help='Skip confirmation prompt')
 def teardown(directory: Path, yes: bool):
     """Teardown a test environment by removing Docker resources and the directory.
 
-    DIRECTORY: Path to the test project directory to teardown
+    DIRECTORY: Path to the test project directory to teardown (optional - uses last test if not provided)
     """
+    # If no directory provided, use the last test directory
+    if directory is None:
+        template_dir = Path(__file__).parent.resolve()
+        last_test_file = template_dir / "tmp" / "last_test_dir.txt"
+
+        if not last_test_file.exists():
+            console.print("[red]✗[/red] No directory provided and no last test directory found")
+            console.print("[blue]ℹ[/blue] Usage: test_template.py teardown <directory>")
+            sys.exit(1)
+
+        directory = Path(last_test_file.read_text().strip())
+
+        if not directory.exists():
+            console.print(f"[red]✗[/red] Last test directory no longer exists: {directory}")
+            console.print("[blue]ℹ[/blue] Try providing a directory explicitly")
+            sys.exit(1)
+
+        console.print(f"[blue]ℹ[/blue] Using last test directory: {directory}\n")
     console.print(Panel.fit(
         "[bold]Teardown Test Environment[/bold]",
         style="bold yellow"
@@ -680,7 +1140,7 @@ def teardown(directory: Path, yes: bool):
         console.print("[yellow]⚠[/yellow] Skipping Docker cleanup (project name not found)\n")
 
     # Remove directory
-    if yes or click.confirm(f"\n[bold red]Remove directory {directory}?[/bold red]", default=False):
+    if yes or click.confirm(f"\nRemove directory {directory}?", default=False):
         try:
             shutil.rmtree(directory)
             console.print(f"[green]✓[/green] Removed directory: {directory}")

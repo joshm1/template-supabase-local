@@ -16,7 +16,6 @@ supabase_dir:
 project_name:
   type: str
   help: What is your project name?
-  default: my-supabase-project
 
 project_slug:
   type: str
@@ -49,8 +48,8 @@ dashboard_password:
 
 vault_enc_key:
   type: str
-  help: Vault encryption key (min 32 characters)
-  default: "{{ 999999999999999999999999999999999999|ans_random|hash('sha256') }}"
+  help: Vault encryption key (exactly 32 characters for AES-256)
+  default: "{{ (999999999999999999999999999999999999|ans_random|hash('sha256'))[:32] }}"
   secret: true
 
 pg_meta_crypto_key:
@@ -95,12 +94,14 @@ studio_port:
   type: int
   default: "{{ base_port + 5 }}"
 
-postgres_port:
+pooler_session_port:
   type: int
+  help: External port for Supavisor session mode (port 5432)
   default: "{{ base_port + 6 }}"
 
-pooler_port:
+pooler_transaction_port:
   type: int
+  help: External port for Supavisor transaction pooling mode (port 6543)
   default: "{{ base_port + 7 }}"
 
 # Application Configuration
@@ -230,9 +231,9 @@ _message_after_copy: |
      Username: {{ dashboard_username }}
      Password: {{ dashboard_password }}
 
-  5. PostgreSQL connection:
-     Session:  localhost:{{ postgres_port }}
-     Pooled:   localhost:{{ pooler_port }}
+  5. PostgreSQL connection (via Supavisor):
+     Session mode:      localhost:{{ pooler_session_port }}
+     Transaction mode:  localhost:{{ pooler_transaction_port }}
      Password: {{ postgres_password }}
 
   ===============================================

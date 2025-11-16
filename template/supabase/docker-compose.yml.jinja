@@ -7,8 +7,8 @@
 #   - Supabase Studio:  {{ api_external_url }}
 #   - Email Testing UI: http://localhost:{{ inbucket_web_port }} (Inbucket - view all outgoing emails)
 #   - API Gateway:      {{ api_external_url }}
-#   - Database:         postgresql://supabase_admin:{{ postgres_password }}@localhost:{{ postgres_port }}/postgres
-#   - Pooler:           postgresql://supabase_admin:{{ postgres_password }}@localhost:{{ pooler_port }}/postgres
+#   - Database (session mode):      postgresql://postgres:{{ postgres_password }}@localhost:{{ pooler_session_port }}/postgres
+#   - Database (transaction mode):  postgresql://postgres:{{ postgres_password }}@localhost:{{ pooler_transaction_port }}/postgres
 #
 # Notes:
 #   - All ports are configured via base_port in copier.yml (default: 59000)
@@ -331,28 +331,8 @@ services:
       PG_META_DB_PASSWORD: ${POSTGRES_PASSWORD}
       CRYPTO_KEY: ${PG_META_CRYPTO_KEY}
 
-  functions:
-    image: supabase/edge-runtime:v1.69.23
-    restart: unless-stopped
-    volumes:
-      - ./volumes/functions:/home/deno/functions:Z
-    depends_on:
-      analytics:
-        condition: service_healthy
-    environment:
-      JWT_SECRET: ${JWT_SECRET}
-      SUPABASE_URL: http://kong:8000
-      SUPABASE_ANON_KEY: ${ANON_KEY}
-      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
-      SUPABASE_DB_URL: postgresql://supabase_admin:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}
-      # TODO: Allow configuring VERIFY_JWT per function. This PR might help: https://github.com/supabase/cli/pull/786
-      VERIFY_JWT: "${FUNCTIONS_VERIFY_JWT}"
-    command:
-      [
-        "start",
-        "--main-service",
-        "/home/deno/functions/main"
-      ]
+  # Edge Functions are in docker-compose.functions.yml
+  # To enable: docker compose -f docker-compose.yml -f docker-compose.functions.yml up -d
 
   mail:
     image: inbucket/inbucket:3.0.3
@@ -464,8 +444,8 @@ services:
         condition: service_healthy
     environment:
       POSTGRES_HOST: /var/run/postgresql
-      PGPORT: ${POSTGRES_PORT}
-      POSTGRES_PORT: ${POSTGRES_PORT}
+      PGPORT: 5432
+      POSTGRES_PORT: 5432
       PGPASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
@@ -515,8 +495,8 @@ services:
     image: supabase/supavisor:2.7.4
     restart: unless-stopped
     ports:
-      - ${POSTGRES_PORT}:5432
-      - ${POOLER_PROXY_PORT_TRANSACTION}:6543
+      - ${POOLER_SESSION_PORT}:5432  # Session mode connection pooling
+      - ${POOLER_TRANSACTION_PORT}:6543  # Transaction mode connection pooling
     volumes:
       - ./volumes/pooler/pooler.exs:/etc/pooler/pooler.exs:ro,z
     healthcheck:

@@ -33,9 +33,9 @@ Setting up a local Supabase instance manually requires:
 - Auth (GoTrue) - User authentication
 - Storage - File uploads and management
 - Realtime - WebSocket connections
-- Edge Functions - Serverless functions
 - Analytics - Usage tracking
 - Connection Pooler (Supavisor) - Database connection pooling
+- Edge Functions - Serverless functions (disabled by default, uncomment to enable)
 
 ## 5-Minute Setup
 
