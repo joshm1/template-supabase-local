@@ -226,10 +226,17 @@ _message_after_copy: |
      Or from project root:
      docker compose -f supabase/docker-compose.yml up -d
 
-  4. Access Supabase Studio:
-     http://localhost:{{ kong_http_port }}
-     Username: {{ dashboard_username }}
-     Password: {{ dashboard_password }}
+  4. Access Supabase (via Kong API Gateway):
+
+     Studio UI: http://localhost:{{ kong_http_port }}
+     - Username: {{ dashboard_username }}
+     - Password: {{ dashboard_password }}
+
+     API Endpoints (all via Kong on port {{ kong_http_port }}):
+     - REST API: http://localhost:{{ kong_http_port }}/rest/v1/
+     - Auth API: http://localhost:{{ kong_http_port }}/auth/v1/
+     - Storage API: http://localhost:{{ kong_http_port }}/storage/v1/
+     - Realtime: ws://localhost:{{ kong_http_port }}/realtime/v1/
 
   5. PostgreSQL connection (via Supavisor):
      Session mode:      localhost:{{ pooler_session_port }}
